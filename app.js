@@ -1,18 +1,20 @@
 /* ============================================================
    COACH VAL
-   1. Almacén: todo se guarda en este dispositivo (localStorage).
-   2. Navegación: pestañas Hoy · Semana · Box · Marcas.
-   3. Hoy: entreno, bienestar, comidas y totales de un día.
-   4. Semana: resumen de 7 días.
-   5. Box: WODs e historial.   6. Marcas: PRs, calculadora y gráfica.
-   7. Ajustes: objetivos del plan y copias de seguridad.
+   1. Almacén (localStorage del móvil)   2. Navegación y botón +
+   3. Alimentación: anillos, añadir comida (texto/voz + IA), registro, Ideas
+   4. Bienestar   5. Entreno   6. Marcas   7. Ajustes
    ============================================================ */
 const $ = id => document.getElementById(id);
 const KEY = "coachval-v1";
 const DIAS = ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
 const MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
-const LABELS = { kcal:["Calorías",""], p:["Proteína"," g"], hc:["Hidratos"," g"], g:["Grasas"," g"] };
-const STATUS_TXT = { ok:"OK", low:"Bajo", high:"Alto", pend:"En curso" };
+const MACROS = [
+  { k:"kcal", name:"Kcal", unit:"" , color:"var(--c-kcal)" },
+  { k:"p",    name:"Prot", unit:"g", color:"var(--c-p)" },
+  { k:"hc",   name:"Carbs",unit:"g", color:"var(--c-hc)" },
+  { k:"g",    name:"Grasa",unit:"g", color:"var(--c-g)" },
+];
+const TIPOS = ["Desayuno","Media mañana","Comida","Merienda","Cena","Pre-entreno","Post-entreno","Batido","Snack"];
 
 // ---------- 1. ALMACÉN ----------
 let data = { days:{}, entrenos:[], marcas:[], plan:{} };
@@ -22,6 +24,8 @@ function load(){
   } catch(e){}
 }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); } catch(e){ alert("No se pudo guardar en este dispositivo."); } }
+const getPin = () => { try { return localStorage.getItem("coachval-pin") || ""; } catch(e){ return ""; } };
+const setPin = v => { try { localStorage.setItem("coachval-pin", v); } catch(e){} };
 
 // ---------- utilidades ----------
 const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -31,8 +35,9 @@ const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); retu
 const hoyIso = () => iso(new Date());
 const fechaCorta = f => { const [,m,d] = f.split("-"); return `${+d} ${MESES[m-1]}`; };
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function toast(id, txt){ const t = $(id); t.textContent = txt; clearTimeout(t._t); t._t = setTimeout(() => t.textContent = "", 2500); }
+function toast(id, txt, err){ const t = $(id); t.textContent = txt; t.classList.toggle("err", !!err); clearTimeout(t._t); t._t = setTimeout(() => t.textContent = "", 4000); }
 function segGroup(id, onChange){
   const g = $(id);
   g.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
@@ -44,210 +49,309 @@ function segGroup(id, onChange){
 }
 
 // ---------- 2. NAVEGACIÓN ----------
-const TITLES = { hoy:"Hoy", semana:"Semana", box:"Box", marcas:"Marcas" };
-function go(screen){
-  document.querySelectorAll(".screen").forEach(s => s.hidden = s.id !== "s-"+screen);
-  document.querySelectorAll(".tabbar button").forEach(b => b.dataset.screen === screen ? b.setAttribute("aria-current","page") : b.removeAttribute("aria-current"));
-  $("screenTitle").textContent = TITLES[screen];
-  if (screen === "semana") renderWeek();
-  if (screen === "box") renderHistorial();
-  if (screen === "marcas") renderMarcas();
-  if (screen === "hoy") renderDay();
+const TITLES = { comida:"Alimentación", bienestar:"Bienestar", entreno:"Entreno", marcas:"Marcas" };
+let screen = "comida";
+function go(s){
+  screen = s;
+  document.querySelectorAll(".screen").forEach(x => x.hidden = x.id !== "s-"+s);
+  document.querySelectorAll(".tabbar [data-screen]").forEach(b => b.dataset.screen === s ? b.setAttribute("aria-current","page") : b.removeAttribute("aria-current"));
+  $("screenTitle").textContent = TITLES[s];
+  $("daynav").hidden = s === "marcas";
+  renderScreen();
   window.scrollTo(0, 0);
-  try { sessionStorage.setItem("cv-screen", screen); } catch(e){}
+  try { sessionStorage.setItem("cv-screen", s); } catch(e){}
 }
-document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => go(b.dataset.screen)));
+function renderScreen(){
+  $("dayLabel").textContent = dayTitle(curDay);
+  if (screen === "comida") renderComida();
+  if (screen === "bienestar") renderBienestar();
+  if (screen === "entreno") renderEntreno();
+  if (screen === "marcas") renderMarcas();
+}
+document.querySelectorAll(".tabbar [data-screen]").forEach(b => b.addEventListener("click", () => { closeQuick(); go(b.dataset.screen); }));
 
-// ---------- 3. HOY ----------
+// Botón + central
+const quick = $("quick"), plus = $("plusBtn");
+function closeQuick(){ quick.hidden = true; plus.setAttribute("aria-expanded", "false"); }
+plus.addEventListener("click", () => { const open = quick.hidden; quick.hidden = !open; plus.setAttribute("aria-expanded", String(open)); });
+quick.addEventListener("click", e => {
+  const b = e.target.closest("[data-go]");
+  closeQuick();
+  if (!b) return;
+  curDay = hoyIso();
+  go(b.dataset.go);
+  if (b.dataset.go === "comida") setTimeout(() => { $("addCard").scrollIntoView({ block:"start" }); $("mealText").focus(); }, 50);
+  if (b.dataset.go === "entreno") setTimeout(() => $("hTraining").focus(), 50);
+});
+
+// Día seleccionado (compartido por Alimentación, Bienestar y Entreno)
 let curDay = hoyIso();
-const kindSeg = segGroup("hKind", v => { rec().kind = v; commit(); });
 const rec = () => (data.days[curDay] ||= { kind:"train", meals:[], well:{}, totals:{}, open: curDay >= hoyIso() });
-
-function status(key, val, tgt, open){
-  if (open) return "pend";
-  const r = val / tgt;
-  if (r < 0.9) return "low";
-  if (r > 1.1) return key === "p" ? "ok" : "high";
-  return "ok";
-}
-function targetFor(r){ return (r && r.target && Object.keys(r.target).length) ? r.target : data.plan; }
-
-function macroBars(container, r, compact){
-  container.replaceChildren();
-  const t = r.totals || {}, g = targetFor(r) || {};
-  let any = false;
-  ["kcal","p","hc","g"].forEach(k => {
-    if (t[k] == null || t[k] === "" || !g[k]) return;
-    any = true;
-    const st = status(k, +t[k], +g[k], r.open);
-    const scale = 1.5;
-    const bar = el("div", "bar");
-    const fill = el("i", "bg-"+st); fill.style.width = Math.min(100, (t[k]/g[k])/scale*100) + "%";
-    const tg = el("span", "tgt"); tg.style.left = (100/scale) + "%";
-    bar.append(fill, tg);
-    if (compact){
-      const m = el("div", "minibar"); m.append(el("span", null, LABELS[k][0].slice(0,4)+" "+t[k])); m.append(bar); container.append(m);
-    } else {
-      const row = el("div", "macro");
-      row.append(el("div", "macro-k", LABELS[k][0]));
-      const v = el("div", "macro-v");
-      const num = el("span"); num.append(el("b", "s-"+st, String(t[k]))); num.append(" / "+g[k]+LABELS[k][1]);
-      v.append(num, el("span", "st s-"+st, STATUS_TXT[st]));
-      row.append(v, bar); container.append(row);
-    }
-  });
-  return any;
-}
-
+const peek = () => data.days[curDay] || { kind:"train", meals:[], well:{}, totals:{}, open: curDay >= hoyIso() };
 function dayTitle(isoStr){
-  const d = fromIso(isoStr), today = hoyIso();
-  const rel = isoStr === today ? "Hoy · " : isoStr === iso(addDays(new Date(), -1)) ? "Ayer · " : "";
+  const d = fromIso(isoStr);
+  const rel = isoStr === hoyIso() ? "Hoy · " : isoStr === iso(addDays(new Date(), -1)) ? "Ayer · " : "";
   return rel + DIAS[(d.getDay()+6)%7].slice(0,3) + " " + d.getDate() + " " + MESES[d.getMonth()];
 }
+$("dayPrev").addEventListener("click", () => { curDay = iso(addDays(fromIso(curDay), -1)); renderScreen(); });
+$("dayNext").addEventListener("click", () => { curDay = iso(addDays(fromIso(curDay), 1)); renderScreen(); });
+$("dayLabel").addEventListener("click", () => { curDay = hoyIso(); renderScreen(); });
 
-function renderDay(){
-  $("dayLabel").textContent = dayTitle(curDay);
-  const r = data.days[curDay] || { kind:"train", meals:[], well:{}, totals:{}, open: curDay >= hoyIso() };
-  kindSeg.set(r.kind || "train");
-  $("hTraining").value = r.training || "";
-  $("hTrainingDetail").value = r.trainingDetail || "";
-  $("hCardio").value = r.cardio || "";
-  const w = r.well || {};
-  document.querySelectorAll("#hWell .chip").forEach(c => {
-    const k = c.dataset.k; c.setAttribute("aria-pressed", k === "period" ? !!r.period : !!w[k]);
-  });
-  $("hCabeza").value = w.cabeza || "";
-  $("hAgujetas").value = w.agujetas || "";
-  $("hMedicacion").value = w.medicacion || "";
-  $("hOffPlan").value = r.offPlan || "";
-  $("hNote").value = r.note || "";
-  ["kcal","p","hc","g"].forEach(k => $("t-"+k).value = r.totals?.[k] ?? "");
-  $("hClosed").checked = !r.open;
-  renderMeals(r);
-  renderBars();
-}
-function renderMeals(r){
-  const ul = $("hMeals"); ul.replaceChildren();
-  (r.meals || []).forEach((m, i) => {
-    const li = el("li", "meal");
-    const txt = el("div"); txt.append(el("span", "meal-k", m.k), el("span", "meal-v", m.v));
-    const x = el("button", "x", "×"); x.type = "button"; x.setAttribute("aria-label", "Quitar "+m.k);
-    x.addEventListener("click", () => { rec().meals.splice(i, 1); commit(); renderMeals(rec()); });
-    li.append(txt, x); ul.append(li);
-  });
-  if (!ul.childNodes.length) ul.append(el("li", "empty-meals", "Aún sin comidas apuntadas"));
-}
-function renderBars(){
-  const r = data.days[curDay] || { totals:{} };
-  const any = macroBars($("hBars"), r, false);
-  const hasPlan = data.plan && data.plan.kcal;
-  $("planHint").textContent = !hasPlan ? "Pon tus objetivos en Ajustes (rueda arriba a la derecha) para ver las barras." :
-    any ? "La rayita marca el objetivo del plan. ±10% cuenta como en objetivo." : "";
-}
-
-let saveTimer;
 function commit(){
   const r = rec();
-  if (!r.target || !Object.keys(r.target).length) if (data.plan?.kcal) r.target = { ...data.plan };
+  if ((!r.target || !Object.keys(r.target).length) && data.plan?.kcal) r.target = { ...data.plan };
   save();
-  clearTimeout(saveTimer);
-  $("savedMsg").textContent = "Guardado ✓";
-  saveTimer = setTimeout(() => $("savedMsg").textContent = "", 1500);
 }
-const bindText = (id, setter) => $(id).addEventListener("input", e => { setter(rec(), e.target.value.trim()); commit(); });
-bindText("hTraining", (r,v) => r.training = v);
-bindText("hTrainingDetail", (r,v) => r.trainingDetail = v);
-bindText("hCardio", (r,v) => r.cardio = v);
-bindText("hMedicacion", (r,v) => { r.well ||= {}; r.well.medicacion = v; });
-bindText("hOffPlan", (r,v) => r.offPlan = v);
-bindText("hNote", (r,v) => r.note = v);
-$("hCabeza").addEventListener("change", e => { (rec().well ||= {}).cabeza = e.target.value; commit(); });
-$("hAgujetas").addEventListener("change", e => { (rec().well ||= {}).agujetas = e.target.value; commit(); });
-$("hClosed").addEventListener("change", e => { rec().open = !e.target.checked; commit(); renderBars(); });
-["kcal","p","hc","g"].forEach(k => $("t-"+k).addEventListener("input", e => {
+const targetFor = r => (r && r.target && Object.keys(r.target).length) ? r.target : data.plan;
+
+// ---------- VOZ ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function setupMic(btnId, areaId){
+  const btn = $(btnId), area = $(areaId);
+  let rec = null;
+  btn.addEventListener("click", () => {
+    if (!SR){
+      $("micHint").hidden = false;
+      $("micHint").textContent = "Este navegador no deja dictar desde la app: toca el micrófono 🎙 del teclado para hablar.";
+      area.focus(); return;
+    }
+    if (rec){ rec.stop(); return; }
+    rec = new SR(); rec.lang = "es-ES"; rec.interimResults = true; rec.continuous = false;
+    const base = area.value ? area.value.trim() + " " : "";
+    rec.onresult = e => { area.value = base + Array.from(e.results).map(r => r[0].transcript).join(""); };
+    rec.onerror = e => { if (e.error === "not-allowed") toast("toastMeal", "Da permiso al micrófono para dictar.", true); };
+    rec.onend = () => { btn.classList.remove("on"); rec = null; };
+    btn.classList.add("on"); rec.start();
+  });
+}
+setupMic("mealMic", "mealText");
+setupMic("ideaMic", "ideaText");
+
+// ---------- IA (funciones de Vercel) ----------
+async function api(path, body){
+  const pin = getPin();
+  if (!pin) throw new Error("Pon tu PIN en Ajustes (rueda de arriba) para usar la IA.");
+  let r;
+  try { r = await fetch(path, { method:"POST", headers:{ "Content-Type":"application/json", "x-pin": pin }, body: JSON.stringify(body) }); }
+  catch(e){ throw new Error("Sin conexión. Inténtalo cuando tengas internet."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "La IA no respondió. Inténtalo de nuevo.");
+  return j;
+}
+
+// ---------- 3. ALIMENTACIÓN ----------
+function defaultTipo(){
+  const h = new Date().getHours();
+  return h < 11 ? "Desayuno" : h < 13 ? "Media mañana" : h < 16 ? "Comida" : h < 20 ? "Merienda" : "Cena";
+}
+$("mealType").innerHTML = TIPOS.map(t => `<button type="button" data-v="${t}" aria-pressed="false">${t}</button>`).join("");
+const tipoSeg = segGroup("mealType");
+tipoSeg.set(defaultTipo());
+
+function renderRings(){
+  const r = peek(), t = r.totals || {}, g = targetFor(r) || {};
+  const C = 2*Math.PI*40;
+  $("rings").innerHTML = MACROS.map(m => {
+    const val = Math.round(+t[m.k] || 0), tgt = +g[m.k] || 0;
+    const frac = tgt ? val/tgt : 0;
+    const main = Math.min(frac, 1), over = Math.max(0, Math.min(frac - 1, 1));
+    const pct = tgt ? Math.round(frac*100) + "%" : "—";
+    return `<div class="ring">
+      <div class="ring-name">${m.name}</div>
+      <div class="ring-wrap">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="track" cx="50" cy="50" r="40"/>
+          <circle class="val" cx="50" cy="50" r="40" stroke="${m.color}" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-main)}"/>
+          ${over ? `<circle class="over" cx="50" cy="50" r="40" stroke="var(--high)" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-over)}"/>` : ""}
+        </svg>
+        <div class="ring-pct">${pct}</div>
+      </div>
+      <div class="ring-num"><b style="color:${m.color}">${val}</b><span>/${tgt || "?"}${m.unit}</span></div>
+    </div>`;
+  }).join("");
+  $("rings").setAttribute("aria-label", MACROS.map(m => `${m.name}: ${Math.round(+t[m.k]||0)} de ${g[m.k]||"?"}`).join(", "));
+}
+
+function macroLine(m){
+  if (m.kcal == null) return "";
+  return `<div class="meal-m"><i class="k">${m.kcal} kcal</i><i class="p">P ${m.p}</i><i class="hc">C ${m.hc}</i><i class="g">G ${m.g}</i></div>`;
+}
+function renderMeals(){
+  const r = peek(), ul = $("meals");
+  const meals = r.meals || [];
+  ul.innerHTML = meals.map((m, i) => `<li class="meal${m.off?" off":""}${m.kcal==null?" pending":""}">
+      <div style="min-width:0"><span class="meal-k">${esc(m.k)}</span><span class="meal-v">${esc(m.v)}</span>
+        ${m.kcal != null ? macroLine(m) : (m.legacy ? "" : `<div class="meal-m">Sin macros · <button class="link" type="button" data-calc="${i}">Calcular</button></div>`)}
+      </div>
+      <button class="x" type="button" data-del="${i}" aria-label="Quitar ${esc(m.k)}">×</button></li>`).join("")
+    + (r.offPlan && !meals.some(m => m.off) ? `<li class="meal off"><div><span class="meal-k">Nota</span><span class="meal-v">${esc(r.offPlan)}</span></div></li>` : "");
+  if (!meals.length && !r.offPlan) ul.innerHTML = `<li class="empty-meals">Aún no has apuntado nada hoy.</li>`;
+  $("mealCount").textContent = meals.length ? meals.length + (meals.length === 1 ? " comida" : " comidas") : "";
+}
+function renderComida(){
+  const r = peek();
+  renderRings(); renderMeals();
+  MACROS.forEach(m => $("t-"+m.k).value = r.totals?.[m.k] ?? "");
+  $("dayClosed").checked = !r.open;
+}
+
+function addMacros(r, m, sign){
+  r.totals ||= {};
+  MACROS.forEach(({k}) => { if (m[k] != null) r.totals[k] = Math.max(0, Math.round((+r.totals[k] || 0) + sign*m[k])); });
+}
+async function calcular(meal){
+  const res = await api("/api/analizar", { texto: meal.v, tipo: meal.k });
+  Object.assign(meal, { kcal: res.kcal, p: res.p, hc: res.hc, g: res.g, items: res.items });
+  return res;
+}
+
+$("mealAdd").addEventListener("click", async () => {
+  const v = $("mealText").value.trim();
+  if (!v){ $("mealText").focus(); return; }
+  const btn = $("mealAdd"); btn.disabled = true; btn.textContent = "Calculando…";
+  const day = curDay;
+  const meal = { id: uid(), k: tipoSeg.get() || defaultTipo(), v, off: $("mealOff").checked || undefined };
+  let msg = "", err = false;
+  try {
+    const res = await calcular(meal);
+    msg = `Añadido: ${res.kcal} kcal · P ${res.p} · C ${res.hc} · G ${res.g}` + (res.nota ? ` — ${res.nota}` : "");
+  } catch(e){ msg = "Guardado sin macros. " + e.message; err = true; }
+  const r = (data.days[day] ||= { kind:"train", meals:[], well:{}, totals:{}, open: day >= hoyIso() });
+  (r.meals ||= []).push(meal);
+  if (meal.kcal != null) addMacros(r, meal, 1);
+  if (meal.off) r.offPlan = [r.offPlan, v].filter(Boolean).join(" · ");
+  curDay = day; commit();
+  $("mealText").value = ""; $("mealOff").checked = false;
+  btn.disabled = false; btn.textContent = "Añadir y calcular";
+  renderComida(); toast("toastMeal", msg, err);
+});
+
+$("meals").addEventListener("click", async e => {
+  const del = e.target.closest("[data-del]"), calc = e.target.closest("[data-calc]");
+  const r = rec();
+  if (del){
+    const i = +del.dataset.del, m = r.meals[i];
+    if (!del.dataset.confirm){ del.dataset.confirm = "1"; del.textContent = "¿Quitar?"; del.style.fontSize = ".8rem"; setTimeout(() => renderMeals(), 2500); return; }
+    r.meals.splice(i, 1);
+    if (m.kcal != null) addMacros(r, m, -1);
+    if (m.off && r.offPlan) r.offPlan = r.offPlan.split(" · ").filter(x => x !== m.v).join(" · ") || undefined;
+    commit(); renderComida();
+  }
+  if (calc){
+    const m = r.meals[+calc.dataset.calc]; calc.textContent = "Calculando…"; calc.disabled = true;
+    try { await calcular(m); addMacros(r, m, 1); commit(); renderComida(); }
+    catch(err){ toast("toastMeal", err.message, true); renderMeals(); }
+  }
+});
+MACROS.forEach(({k}) => $("t-"+k).addEventListener("input", e => {
   const r = rec(); r.totals ||= {}; const v = e.target.value;
   if (v === "") delete r.totals[k]; else r.totals[k] = +v;
-  commit(); renderBars();
+  commit(); renderRings();
 }));
-$("hWell").addEventListener("click", e => {
-  const c = e.target.closest(".chip"); if (!c) return;
-  const on = c.getAttribute("aria-pressed") !== "true"; c.setAttribute("aria-pressed", on);
-  const r = rec(), k = c.dataset.k;
-  if (k === "period") r.period = on || undefined; else { r.well ||= {}; r.well[k] = on || undefined; }
-  commit();
-});
-$("addMeal").addEventListener("submit", e => {
-  e.preventDefault();
-  const v = $("mealV").value.trim(); if (!v) return;
-  (rec().meals ||= []).push({ k: $("mealK").value, v });
-  $("mealV").value = ""; commit(); renderMeals(rec());
-});
-$("dayPrev").addEventListener("click", () => { curDay = iso(addDays(fromIso(curDay), -1)); renderDay(); });
-$("dayNext").addEventListener("click", () => { curDay = iso(addDays(fromIso(curDay), 1)); renderDay(); });
-$("dayLabel").addEventListener("click", () => { curDay = hoyIso(); renderDay(); });
+$("dayClosed").addEventListener("change", e => { rec().open = !e.target.checked; commit(); });
 
-// ---------- 4. SEMANA ----------
-let weekStart = mondayOf(new Date());
+// Ideas
+async function ask(q){
+  q = (q || "").trim(); if (!q) { $("ideaText").focus(); return; }
+  const out = $("ideaOut"), btn = $("ideaAsk");
+  const r = peek(), day = curDay;
+  out.innerHTML = `<div class="thinking">Pensando…</div>`; btn.disabled = true;
+  try {
+    const res = await api("/api/ideas", { pregunta: q, plan: targetFor(r), consumido: r.totals || {}, comidas: (r.meals || []).map(m => ({ k:m.k, v:m.v })) });
+    out.innerHTML = `<div class="answer"><p>${esc(res.respuesta)}</p></div>` + (res.ideas || []).map((it, i) => `
+      <div class="idea"><b>${esc(it.titulo)}</b><p>${esc(it.descripcion)}</p>
+        <div class="meal-m"><i class="k">${Math.round(it.kcal)} kcal</i><i class="p">P ${Math.round(it.p)}</i><i class="hc">C ${Math.round(it.hc)}</i><i class="g">G ${Math.round(it.g)}</i></div>
+        <button class="link" type="button" data-idea="${i}">+ Apuntar como comida</button></div>`).join("");
+    out._ideas = res.ideas || []; out._day = day;
+    $("ideaText").value = "";
+  } catch(e){ out.innerHTML = `<p class="toast err">${esc(e.message)}</p>`; }
+  btn.disabled = false;
+}
+$("ideaAsk").addEventListener("click", () => ask($("ideaText").value));
+$("ideaChips").addEventListener("click", e => { const c = e.target.closest(".chip"); if (c) ask(c.textContent); });
+$("ideaOut").addEventListener("click", e => {
+  const b = e.target.closest("[data-idea]"); if (!b) return;
+  const it = $("ideaOut")._ideas[+b.dataset.idea]; curDay = $("ideaOut")._day;
+  const meal = { id: uid(), k: tipoSeg.get() || defaultTipo(), v: `${it.titulo}: ${it.descripcion}`,
+    kcal: Math.round(it.kcal), p: Math.round(it.p), hc: Math.round(it.hc), g: Math.round(it.g) };
+  const r = rec(); (r.meals ||= []).push(meal); addMacros(r, meal, 1); commit();
+  b.textContent = "✓ Apuntada"; b.disabled = true; renderRings(); renderMeals();
+});
+
+// ---------- 4. BIENESTAR ----------
+const cabezaSeg = segGroup("hCabeza", v => { (rec().well ||= {}).cabeza = v; commit(); renderWeek(); });
+const agujetasSeg = segGroup("hAgujetas", v => { (rec().well ||= {}).agujetas = v; commit(); });
 function periodDay(isoStr){
   let n = 1, d = fromIso(isoStr);
   for (;;){ d = addDays(d, -1); const r = data.days[iso(d)]; if (r && r.period) n++; else break; }
   return n;
 }
-function renderWeek(){
-  const end = addDays(weekStart, 6);
-  $("weekLabel").textContent = weekStart.getDate() + (weekStart.getMonth() !== end.getMonth() ? " "+MESES[weekStart.getMonth()] : "") + " – " + end.getDate() + " " + MESES[end.getMonth()];
-  const list = $("weekList"); list.replaceChildren();
-  let train = 0, off = 0, okKcal = 0, logged = 0, pres = 0;
-  const today = hoyIso();
-  for (let i = 0; i < 7; i++){
-    const d = addDays(weekStart, i), k = iso(d), r = data.days[k];
-    const card = el("button", "wday"); card.type = "button";
-    if (k === today) card.classList.add("today");
-    const head = el("div", "wday-head");
-    const date = el("div", "wday-date"); date.append(el("small", null, DIAS[i].slice(0,3)), el("b", null, String(d.getDate())));
-    const main = el("div", "wday-main");
-    head.append(date, main); card.append(head);
-    if (!r){
-      card.classList.add("empty");
-      main.append(el("span", "wday-empty", k > today ? "Próximamente" : "Sin registro · toca para apuntar"));
-    } else {
-      logged++;
-      if (r.kind === "train" || r.kind === "comp") train++;
-      if (r.offPlan) off++;
-      if (r.well?.presoterapia) pres++;
-      const tg = targetFor(r);
-      if (!r.open && r.totals?.kcal && tg?.kcal && status("kcal", r.totals.kcal, tg.kcal, false) === "ok") okKcal++;
-      const kindTxt = r.training || (r.kind === "rest" ? "Descanso" : r.kind === "comp" ? "Competición" : "Entreno");
-      main.append(el("span", "tag" + (r.kind === "rest" ? " rest" : r.kind === "comp" ? " comp" : ""), kindTxt));
-      if (r.period){ card.classList.add("period"); main.append(el("span", "tag period", "Regla · día "+periodDay(k))); }
-      const w = r.well || {};
-      if (w.presoterapia) main.append(el("span", "tag well", "Presoterapia"));
-      if (w.cabeza && w.cabeza !== "no") main.append(el("span", "tag bad", w.cabeza === "migraña" ? "Migraña" : "Dolor de cabeza"));
-      if (r.offPlan) main.append(el("span", "tag bad", "Fuera de plan"));
-      const mb = el("div", "minibars");
-      if (macroBars(mb, r, true)) card.append(mb);
-      else if (r.meals?.length) card.append(el("div", "wday-empty", r.meals.length + " comidas apuntadas"));
-    }
-    card.addEventListener("click", () => { curDay = k; go("hoy"); });
-    list.append(card);
-  }
-  const pills = $("weekPills"); pills.replaceChildren();
-  const pill = (n, t) => { const p = el("span", "pill"); p.append(el("b", null, n), t); return p; };
-  pills.append(pill(train+"/5", "entrenos"), pill(pres+"/3", "presoterapia"), pill(String(okKcal), "días kcal OK"), pill(String(off), "fuera de plan"), pill(logged+"/7", "registrados"));
+function renderBienestar(){
+  const r = peek(), w = r.well || {};
+  document.querySelectorAll("#hWell .chip").forEach(c => c.setAttribute("aria-pressed", !!w[c.dataset.k]));
+  $("hPeriod").setAttribute("aria-pressed", !!r.period);
+  $("periodHint").textContent = r.period ? `Día ${periodDay(curDay)} de regla` : "";
+  cabezaSeg.set(w.cabeza || ""); agujetasSeg.set(w.agujetas || "");
+  $("hMedicacion").value = w.medicacion || "";
+  $("hNote").value = r.note || "";
+  renderWeek();
 }
-$("weekPrev").addEventListener("click", () => { weekStart = addDays(weekStart, -7); renderWeek(); });
-$("weekNext").addEventListener("click", () => { weekStart = addDays(weekStart, 7); renderWeek(); });
-$("weekLabel").addEventListener("click", () => { weekStart = mondayOf(new Date()); renderWeek(); });
+$("hWell").addEventListener("click", e => {
+  const c = e.target.closest(".chip"); if (!c) return;
+  const on = c.getAttribute("aria-pressed") !== "true"; c.setAttribute("aria-pressed", on);
+  (rec().well ||= {})[c.dataset.k] = on || undefined; commit(); renderWeek();
+});
+$("hPeriod").addEventListener("click", () => { const r = rec(); r.period = !r.period || undefined; commit(); renderBienestar(); });
+$("hMedicacion").addEventListener("input", e => { (rec().well ||= {}).medicacion = e.target.value.trim(); commit(); });
+$("hNote").addEventListener("input", e => { rec().note = e.target.value.trim(); commit(); });
 
-// ---------- 5. BOX ----------
+function statusKcal(r){
+  const t = r.totals?.kcal, g = targetFor(r)?.kcal;
+  if (!t || !g || r.open) return null;
+  const x = t/g; return x < 0.9 ? "low" : x > 1.1 ? "high" : "ok";
+}
+function renderWeek(){
+  const start = mondayOf(fromIso(curDay)), end = addDays(start, 6);
+  $("weekLabel").textContent = `${start.getDate()} ${MESES[start.getMonth()]} – ${end.getDate()} ${MESES[end.getMonth()]}`;
+  let train = 0, pres = 0, ok = 0, off = 0;
+  $("weekStrip").innerHTML = Array.from({ length:7 }, (_, i) => {
+    const d = addDays(start, i), k = iso(d), r = data.days[k];
+    const dots = [];
+    if (r){
+      if (r.kind === "train" || r.kind === "comp"){ train++; dots.push("var(--accent)"); }
+      if (r.well?.presoterapia){ pres++; dots.push("var(--well)"); }
+      if (statusKcal(r) === "ok") ok++;
+      if (r.offPlan){ off++; dots.push("var(--off-ink)"); }
+    }
+    return `<button type="button" class="wd${k===curDay?" sel":""}${r?.period?" period":""}" data-day="${k}">
+      <small>${DIAS[i].slice(0,1)}</small><b>${d.getDate()}</b><span class="dots">${dots.map(c => `<i style="background:${c}"></i>`).join("")}</span></button>`;
+  }).join("") + `<div class="legend" style="grid-column:1/-1"><span><i style="background:var(--accent)"></i>Entreno</span><span><i style="background:var(--well)"></i>Presoterapia</span><span><i style="background:var(--off-ink)"></i>Fuera de plan</span><span><i style="background:var(--period)"></i>Regla</span></div>`;
+  const pill = (n, t) => `<span class="pill"><b>${n}</b>${t}</span>`;
+  $("weekPills").innerHTML = pill(train+"/5", "entrenos") + pill(pres+"/3", "presoterapia") + pill(ok, "días kcal OK") + pill(off, "fuera de plan");
+}
+$("weekStrip").addEventListener("click", e => { const b = e.target.closest("[data-day]"); if (b){ curDay = b.dataset.day; renderScreen(); } });
+
+// ---------- 5. ENTRENO ----------
+const kindSeg = segGroup("hKind", v => { rec().kind = v; commit(); });
+function renderEntreno(){
+  const r = peek();
+  kindSeg.set(r.kind || "train");
+  $("hTraining").value = r.training && r.training !== "Sin anotar" ? r.training : "";
+  $("hTrainingDetail").value = r.trainingDetail || "";
+  $("hCardio").value = r.cardio || "";
+  renderHistorial();
+}
+const bindText = (id, setter) => $(id).addEventListener("input", e => { setter(rec(), e.target.value.trim()); commit(); });
+bindText("hTraining", (r,v) => r.training = v);
+bindText("hTrainingDetail", (r,v) => r.trainingDetail = v);
+bindText("hCardio", (r,v) => r.cardio = v);
+
 const rxSeg = segGroup("eRx"), feelSeg = segGroup("eFeel");
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function vacio(t, s){ return `<div class="empty"><strong>${t}</strong><span>${s}</span></div>`; }
-
 function renderHistorial(){
   const box = $("listaEntrenos");
   const lista = [...data.entrenos].sort((a,b) => b.fecha.localeCompare(a.fecha) || (b.creado||0) - (a.creado||0));
-  if (!lista.length){ box.innerHTML = vacio("Aún no hay entrenos", "Registra el de hoy arriba y aparecerá aquí."); return; }
+  if (!lista.length){ box.innerHTML = vacio("Aún no hay WODs", "Registra el de hoy arriba y aparecerá aquí."); return; }
   box.innerHTML = lista.map(e => {
     const [,m,d] = e.fecha.split("-"); const s = +e.sensacion || 3;
     return `<article class="entry">
@@ -263,10 +367,11 @@ function renderHistorial(){
 }
 $("formEntreno").addEventListener("submit", e => {
   e.preventDefault();
-  data.entrenos.push({ id: uid(), fecha: $("eFecha").value, tipo: $("eTipo").value, titulo: $("eTitulo").value.trim(),
+  data.entrenos.push({ id: uid(), fecha: curDay, tipo: $("eTipo").value, titulo: $("eTitulo").value.trim(),
     descripcion: $("eDesc").value.trim(), resultado: $("eResultado").value.trim(), rx: rxSeg.get(), sensacion: +feelSeg.get(), creado: Date.now() });
-  save(); e.target.reset(); $("eFecha").value = hoyIso(); rxSeg.set("RX"); feelSeg.set("3");
-  renderHistorial(); toast("toastEntreno", "Entreno guardado ✓");
+  const r = rec(); if (!r.training){ r.training = $("eTitulo").value.trim(); r.kind = "train"; }
+  commit(); e.target.reset(); rxSeg.set("RX"); feelSeg.set("3");
+  renderEntreno(); toast("toastEntreno", "WOD guardado ✓");
 });
 
 // ---------- 6. MARCAS ----------
@@ -285,8 +390,10 @@ function bestByExercise(){
   for (const m of data.marcas){ const k = m.ejercicio.trim(); out[k] = out[k] ? mejor(out[k], m, m.unidad) : m; }
   return out;
 }
+const EJ_BASE = ["Back squat","Front squat","Overhead squat","Deadlift","Clean","Clean & jerk","Snatch","Push press","Strict press","Strict pull-ups","Chest to bar","Ring dips","Toes to bar","Fran","Grace","Helen","Murph"];
 function renderMarcas(){
   const best = bestByExercise(), nombres = Object.keys(best).sort((a,b) => a.localeCompare(b, "es"));
+  $("ejercicios").innerHTML = [...new Set([...nombres, ...EJ_BASE])].map(n => `<option>${esc(n)}</option>`).join("");
   if (!nombres.length){
     $("prs").innerHTML = vacio("Sin marcas todavía", "Guarda tu primer PR abajo en «Nueva marca».");
     $("calcBoard").hidden = $("chartBoard").hidden = true; return;
@@ -303,7 +410,6 @@ $("prs").addEventListener("click", e => {
   const dest = !$("calcBoard").hidden ? $("calcBoard") : $("chartBoard");
   dest.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 });
-
 const DISCOS = [[25,"var(--plate-25)",56],[20,"var(--plate-20)",56],[15,"var(--plate-15)",50],[10,"var(--plate-10)",44],
                 [5,"var(--plate-5)",34],[2.5,"var(--plate-5)",28],[1.25,"var(--plate-5)",22],[0.5,"var(--plate-5)",18]];
 const PCT_POR_REPS = {1:100,2:95,3:93,4:90,5:87,6:85,7:83,8:80,9:77,10:75,12:70,15:65};
@@ -382,13 +488,12 @@ $("formMarca").addEventListener("submit", e => {
   e.preventDefault();
   const unidad = $("mUnidad").value;
   const valor = unidad === "tiempo" ? aSegundos($("mValor").value) : parseFloat($("mValor").value.replace(",", "."));
-  if (isNaN(valor)){ toast("toastMarca", unidad === "tiempo" ? "Escribe el tiempo como mm:ss, p. ej. 6:42." : "Escribe un número, p. ej. 60."); return; }
+  if (isNaN(valor)){ toast("toastMarca", unidad === "tiempo" ? "Escribe el tiempo como mm:ss, p. ej. 6:42." : "Escribe un número, p. ej. 60.", true); return; }
   const item = { id: uid(), ejercicio: $("mEjercicio").value.trim(), valor, unidad, fecha: $("mFecha").value, creado: Date.now() };
   data.marcas.push(item); save(); st.sel = item.ejercicio;
   e.target.reset(); $("mFecha").value = hoyIso(); renderMarcas(); toast("toastMarca", "Marca guardada. ¡Bien hecho!");
 });
 
-// Borrar (con doble toque de confirmación)
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-borrar]"); if (!b) return;
   if (b.dataset.confirm){ const col = b.dataset.borrar; data[col] = data[col].filter(x => x.id !== b.dataset.id); save(); col === "entrenos" ? renderHistorial() : renderMarcas(); }
@@ -398,13 +503,15 @@ document.addEventListener("click", e => {
 // ---------- 7. AJUSTES ----------
 const dlg = $("settings");
 $("openSettings").addEventListener("click", () => {
-  ["kcal","p","hc","g"].forEach(k => $("plan-"+k).value = data.plan[k] ?? "");
+  MACROS.forEach(({k}) => $("plan-"+k).value = data.plan[k] ?? "");
+  $("pinInput").value = getPin();
   dlg.showModal();
 });
-["kcal","p","hc","g"].forEach(k => $("plan-"+k).addEventListener("input", e => {
+MACROS.forEach(({k}) => $("plan-"+k).addEventListener("input", e => {
   const v = e.target.value; if (v === "") delete data.plan[k]; else data.plan[k] = +v; save();
 }));
-dlg.addEventListener("close", () => { renderBars(); if (!$("s-semana").hidden) renderWeek(); });
+$("pinInput").addEventListener("input", e => setPin(e.target.value.trim()));
+dlg.addEventListener("close", renderScreen);
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 
 $("exportBtn").addEventListener("click", () => {
@@ -417,26 +524,31 @@ $("importFile").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const d = JSON.parse(await f.text());
-    // Acepta la copia de esta app o exportaciones de Registro de Meli ({days}) y Box Log ({entrenos, marcas})
     const days = d.days || {}, entrenos = d.entrenos || [], marcas = d.marcas || [];
     if (!Object.keys(days).length && !entrenos.length && !marcas.length && !d.plan) throw new Error("vacío");
     Object.assign(data.days, days);
     const merge = (cur, add) => { const ids = new Set(cur.map(x => x.id)); add.forEach(x => { x.id ||= uid(); if (!ids.has(x.id)) cur.push(x); }); };
     merge(data.entrenos, entrenos); merge(data.marcas, marcas);
     if (d.plan) data.plan = { ...data.plan, ...d.plan };
-    save(); renderDay();
+    migrate(); save(); renderScreen();
     toast("toastData", `Importado: ${Object.keys(days).length} días, ${entrenos.length} entrenos, ${marcas.length} marcas ✓`);
-  } catch(err){ toast("toastData", "Ese archivo no parece una copia válida."); }
+  } catch(err){ toast("toastData", "Ese archivo no parece una copia válida.", true); }
   e.target.value = "";
 });
 $("wipeBtn").addEventListener("click", () => {
   if (!confirm("¿Borrar todos los datos de este móvil? No se puede deshacer. Exporta una copia antes si la quieres guardar.")) return;
-  data = { days:{}, entrenos:[], marcas:[], plan:{} }; save(); dlg.close(); renderDay();
+  data = { days:{}, entrenos:[], marcas:[], plan:{} }; save(); dlg.close(); renderScreen();
 });
 
+// Las comidas importadas del registro antiguo no tienen macros por comida (solo totales del día):
+// se marcan como "legacy" para no ofrecer recalcularlas y no descuadrar los totales.
+function migrate(){
+  for (const r of Object.values(data.days)) for (const m of (r.meals || [])) if (m.kcal == null && !m.id) { m.legacy = true; m.id = uid(); }
+}
+
 // ---------- ARRANQUE ----------
-load();
-$("eFecha").value = hoyIso(); $("mFecha").value = hoyIso();
-let start = "hoy"; try { start = sessionStorage.getItem("cv-screen") || "hoy"; } catch(e){}
-go(TITLES[start] ? start : "hoy");
+load(); migrate(); save();
+$("mFecha").value = hoyIso();
+let start = "comida"; try { start = sessionStorage.getItem("cv-screen") || "comida"; } catch(e){}
+go(TITLES[start] ? start : "comida");
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
