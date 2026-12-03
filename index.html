@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Coach Val</title>
+<meta name="description" content="Registro de entrenos, comidas, bienestar y marcas.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Coach Val">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="appbar">
+  <div>
+    <div class="brand">Coach <span>Val</span></div>
+    <h1 id="screenTitle">Hoy</h1>
+  </div>
+  <button class="icon-btn" id="openSettings" type="button" aria-label="Ajustes">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</header>
+
+<main>
+  <!-- ================= HOY ================= -->
+  <section class="screen" id="s-hoy">
+    <div class="daynav">
+      <button class="icon-btn" id="dayPrev" type="button" aria-label="Día anterior">‹</button>
+      <button class="daylabel" id="dayLabel" type="button">Hoy</button>
+      <button class="icon-btn" id="dayNext" type="button" aria-label="Día siguiente">›</button>
+    </div>
+
+    <div class="card">
+      <h2 class="c-train">Entreno</h2>
+      <div class="seg" id="hKind">
+        <button type="button" data-v="train" aria-pressed="true">Entreno</button>
+        <button type="button" data-v="rest" aria-pressed="false">Descanso</button>
+        <button type="button" data-v="comp" aria-pressed="false">Competición</button>
+      </div>
+      <label>Qué hiciste<input id="hTraining" placeholder="CrossFit, Fuerza, Spinning…"></label>
+      <label>Detalle<input id="hTrainingDetail" placeholder="Back squat 5x5 + metcon 12'"></label>
+      <label>Cardio 15'<input id="hCardio" placeholder="Remo, bici, cinta…"></label>
+    </div>
+
+    <div class="card">
+      <h2 class="c-well">Bienestar</h2>
+      <div class="chips" id="hWell">
+        <button type="button" class="chip" data-k="magnesio">Magnesio</button>
+        <button type="button" class="chip" data-k="creatina">Creatina</button>
+        <button type="button" class="chip" data-k="colageno">Colágeno</button>
+        <button type="button" class="chip" data-k="presoterapia">Presoterapia</button>
+        <button type="button" class="chip chip-period" data-k="period">Regla</button>
+      </div>
+      <div class="row2">
+        <label>Dolor de cabeza
+          <select id="hCabeza"><option value="">—</option><option value="no">No</option><option value="sí">Sí</option><option value="migraña">Migraña</option></select>
+        </label>
+        <label>Agujetas
+          <select id="hAgujetas"><option value="">—</option><option value="no">No</option><option value="leves">Leves</option><option value="fuertes">Fuertes</option></select>
+        </label>
+      </div>
+      <label>Medicación<input id="hMedicacion" placeholder="Ibuprofeno, paracetamol…"></label>
+    </div>
+
+    <div class="card">
+      <h2>Comidas</h2>
+      <ul class="meals" id="hMeals"></ul>
+      <form class="addmeal" id="addMeal">
+        <select id="mealK" aria-label="Comida">
+          <option>Desayuno</option><option>Media mañana</option><option>Comida</option><option>Merienda</option>
+          <option>Pre-entreno</option><option>Post-entreno</option><option>Cena</option><option>Snack</option>
+        </select>
+        <input id="mealV" placeholder="Qué comiste" aria-label="Qué comiste" required>
+        <button class="btn sm" type="submit">Añadir</button>
+      </form>
+      <label class="off">Fuera de plan<input id="hOffPlan" placeholder="Si hubo algo fuera del plan"></label>
+      <label>Nota<input id="hNote" placeholder="Cómo fue el día"></label>
+    </div>
+
+    <div class="card">
+      <h2>Totales del día</h2>
+      <div class="macros-in">
+        <label>Kcal<input id="t-kcal" type="number" inputmode="numeric" min="0"></label>
+        <label>Prot. g<input id="t-p" type="number" inputmode="numeric" min="0"></label>
+        <label>Hidr. g<input id="t-hc" type="number" inputmode="numeric" min="0"></label>
+        <label>Grasa g<input id="t-g" type="number" inputmode="numeric" min="0"></label>
+      </div>
+      <div class="macros" id="hBars"></div>
+      <label class="check"><input type="checkbox" id="hClosed"> Día cerrado (ya no voy a comer más)</label>
+      <p class="hint" id="planHint"></p>
+    </div>
+    <p class="saved" id="savedMsg" aria-live="polite"></p>
+  </section>
+
+  <!-- ================= SEMANA ================= -->
+  <section class="screen" id="s-semana" hidden>
+    <div class="daynav">
+      <button class="icon-btn" id="weekPrev" type="button" aria-label="Semana anterior">‹</button>
+      <button class="daylabel" id="weekLabel" type="button">Semana</button>
+      <button class="icon-btn" id="weekNext" type="button" aria-label="Semana siguiente">›</button>
+    </div>
+    <div class="pills" id="weekPills"></div>
+    <div class="week" id="weekList"></div>
+  </section>
+
+  <!-- ================= BOX ================= -->
+  <section class="screen" id="s-box" hidden>
+    <div class="card">
+      <h2>Entreno de hoy</h2>
+      <form id="formEntreno" class="form2">
+        <label>Fecha<input type="date" id="eFecha" required></label>
+        <label>Tipo<select id="eTipo"><option>WOD</option><option>Fuerza</option><option>Spinning</option></select></label>
+        <label class="full">Nombre del WOD<input id="eTitulo" placeholder="Fran, EMOM 12', Back squat 5x5" required></label>
+        <label class="full">Descripción<textarea id="eDesc" placeholder="21-15-9&#10;Thrusters 35 kg&#10;Pull-ups"></textarea></label>
+        <label>Resultado<input id="eResultado" placeholder="6:42 · 60 kg"></label>
+        <div class="field"><span class="lbl">Escala</span>
+          <div class="seg" id="eRx"><button type="button" aria-pressed="true" data-v="RX">RX</button><button type="button" aria-pressed="false" data-v="Scaled">Scaled</button></div>
+        </div>
+        <div class="field full"><span class="lbl">¿Cómo te sentiste?</span>
+          <div class="seg" id="eFeel">
+            <button type="button" aria-pressed="false" data-v="1">1</button><button type="button" aria-pressed="false" data-v="2">2</button>
+            <button type="button" aria-pressed="true" data-v="3">3</button><button type="button" aria-pressed="false" data-v="4">4</button>
+            <button type="button" aria-pressed="false" data-v="5">5</button>
+          </div>
+        </div>
+        <button class="btn full" type="submit">Guardar entreno</button>
+        <p class="toast full" id="toastEntreno" aria-live="polite"></p>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Historial</h2>
+      <div class="list" id="listaEntrenos"></div>
+    </div>
+  </section>
+
+  <!-- ================= MARCAS ================= -->
+  <section class="screen" id="s-marcas" hidden>
+    <div class="card">
+      <h2>Tus mejores marcas</h2>
+      <p class="hint">Toca un ejercicio para ver la calculadora y su evolución.</p>
+      <div class="prs" id="prs"></div>
+    </div>
+    <div class="card" id="calcBoard" hidden>
+      <h2 id="calcTitle">Porcentajes</h2>
+      <div class="seg" id="modoCalc">
+        <button type="button" aria-pressed="true" data-v="pct">Por %</button>
+        <button type="button" aria-pressed="false" data-v="reps">Por reps</button>
+      </div>
+      <div class="calc-head">
+        <div><div class="hint" id="calcBase"></div><div class="calc-big" id="calcPeso">0<small>kg</small></div></div>
+        <div class="calc-pct" id="calcPct">75%</div>
+      </div>
+      <input type="range" id="pctRange" min="40" max="105" step="5" value="75" aria-label="Porcentaje">
+      <p class="hint" id="repsHint" hidden></p>
+      <div id="platesBox"><p class="hint" id="platesTxt"></p><div class="plates" id="plates" aria-hidden="true"></div></div>
+      <div class="row2">
+        <label>Barra<select id="barra"><option value="15">15 kg</option><option value="20">20 kg</option></select></label>
+        <label>Redondeo<select id="redondeo"><option value="2.5">2,5 kg</option><option value="1">1 kg</option></select></label>
+      </div>
+      <div class="ptable" id="ptable"></div>
+    </div>
+    <div class="card" id="chartBoard" hidden>
+      <h2 id="chartTitle">Evolución</h2>
+      <div id="chart"></div>
+    </div>
+    <div class="card">
+      <h2>Nueva marca</h2>
+      <form id="formMarca" class="form2">
+        <label class="full">Ejercicio<input id="mEjercicio" list="ejercicios" placeholder="Back squat, Fran…" required></label>
+        <label>Valor<input id="mValor" inputmode="decimal" placeholder="60 · 8 · 6:42" required></label>
+        <label>Unidad<select id="mUnidad"><option value="kg">kg</option><option value="reps">reps</option><option value="tiempo">tiempo</option></select></label>
+        <label class="full">Fecha<input type="date" id="mFecha" required></label>
+        <button class="btn full" type="submit">Guardar marca</button>
+        <p class="toast full" id="toastMarca" aria-live="polite"></p>
+      </form>
+      <datalist id="ejercicios">
+        <option>Back squat</option><option>Front squat</option><option>Overhead squat</option><option>Deadlift</option>
+        <option>Clean</option><option>Clean &amp; jerk</option><option>Snatch</option><option>Push press</option><option>Strict press</option>
+        <option>Strict pull-ups</option><option>Chest to bar</option><option>Ring dips</option><option>Toes to bar</option>
+        <option>Fran</option><option>Grace</option><option>Helen</option><option>Murph</option>
+      </datalist>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar" aria-label="Secciones">
+  <button type="button" data-screen="hoy" aria-current="page">
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><circle cx="12" cy="15" r="2"/></svg>Hoy</button>
+  <button type="button" data-screen="semana">
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h2M11 13h2M15 13h2M7 17h2M11 17h2"/></svg>Semana</button>
+  <button type="button" data-screen="box">
+    <svg viewBox="0 0 24 24"><path d="M2 12h3M19 12h3M7 12h10"/><rect x="5" y="7" width="2" height="10" rx="1"/><rect x="17" y="7" width="2" height="10" rx="1"/></svg>Box</button>
+  <button type="button" data-screen="marcas">
+    <svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>Marcas</button>
+</nav>
+
+<dialog id="settings">
+  <form method="dialog" class="sheet">
+    <h2>Ajustes</h2>
+    <p class="hint">Objetivos diarios del plan de tu nutricionista. Se usan para las barras de Hoy y Semana.</p>
+    <div class="macros-in">
+      <label>Kcal<input id="plan-kcal" type="number" inputmode="numeric" min="0"></label>
+      <label>Prot. g<input id="plan-p" type="number" inputmode="numeric" min="0"></label>
+      <label>Hidr. g<input id="plan-hc" type="number" inputmode="numeric" min="0"></label>
+      <label>Grasa g<input id="plan-g" type="number" inputmode="numeric" min="0"></label>
+    </div>
+    <h3>Tus datos</h3>
+    <p class="hint">Todo se guarda solo en este móvil. Haz una copia de vez en cuando para no perderlo.</p>
+    <div class="btns">
+      <button class="btn ghost" type="button" id="exportBtn">Exportar copia</button>
+      <label class="btn ghost" for="importFile">Importar copia</label>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <p class="toast" id="toastData" aria-live="polite"></p>
+    <div class="btns">
+      <button class="btn" value="ok">Listo</button>
+    </div>
+    <button class="link danger" type="button" id="wipeBtn">Borrar todos los datos</button>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#000"/>
+  <g transform="translate(256 256)">
+    <rect x="-150" y="-12" width="300" height="24" rx="6" fill="#9a9ca3"/>
+    <rect x="-128" y="-92" width="36" height="184" rx="10" fill="#2ee6d0"/>
+    <rect x="-86" y="-70" width="26" height="140" rx="8" fill="#ff4fa3"/>
+    <rect x="92" y="-92" width="36" height="184" rx="10" fill="#2ee6d0"/>
+    <rect x="60" y="-70" width="26" height="140" rx="8" fill="#ff4fa3"/>
+  </g>
+  <text x="256" y="440" text-anchor="middle" font-family="Arial Narrow, Arial, sans-serif" font-weight="800" font-size="78" fill="#fff" letter-spacing="4">VAL</text>
+</svg>
