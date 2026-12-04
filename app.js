@@ -105,23 +105,41 @@ function commit(){
 const targetFor = r => (r && r.target && Object.keys(r.target).length) ? r.target : data.plan;
 
 // ---------- VOZ ----------
+// En iPhone, dentro de la app instalada en la pantalla de inicio, Apple no deja usar el reconocimiento
+// de voz del navegador: ahí vamos directos al dictado del teclado, que sí funciona siempre.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+const voiceOK = SR && !(isIOS && standalone);
+const KEYBOARD_TIP = "Toca el micrófono 🎙 de tu teclado (abajo, junto a la barra espaciadora) y habla. Cuando acabes, pulsa el botón de añadir.";
+
 function setupMic(btnId, areaId){
   const btn = $(btnId), area = $(areaId);
+  const hint = el("p", "hint mic-hint"); hint.hidden = true;
+  btn.closest(".voicebox").after(hint);
+  const showTip = txt => { hint.textContent = txt; hint.hidden = false; area.focus(); };
   let rec = null;
   btn.addEventListener("click", () => {
-    if (!SR){
-      $("micHint").hidden = false;
-      $("micHint").textContent = "Este navegador no deja dictar desde la app: toca el micrófono 🎙 del teclado para hablar.";
-      area.focus(); return;
-    }
+    if (!voiceOK){ showTip(KEYBOARD_TIP); return; }
     if (rec){ rec.stop(); return; }
+    hint.hidden = true;
+    let heard = false, failed = false;
     rec = new SR(); rec.lang = "es-ES"; rec.interimResults = true; rec.continuous = false;
     const base = area.value ? area.value.trim() + " " : "";
-    rec.onresult = e => { area.value = base + Array.from(e.results).map(r => r[0].transcript).join(""); };
-    rec.onerror = e => { if (e.error === "not-allowed") toast("toastMeal", "Da permiso al micrófono para dictar.", true); };
-    rec.onend = () => { btn.classList.remove("on"); rec = null; };
-    btn.classList.add("on"); rec.start();
+    rec.onresult = e => { heard = true; area.value = base + Array.from(e.results).map(r => r[0].transcript).join(""); };
+    rec.onerror = e => {
+      failed = true;
+      showTip(e.error === "not-allowed" || e.error === "service-not-allowed"
+        ? "El móvil no ha dado permiso al micrófono para la app. " + KEYBOARD_TIP
+        : e.error === "no-speech" ? "No te he oído. Pulsa el micrófono rosa y habla justo después." : KEYBOARD_TIP);
+    };
+    rec.onend = () => {
+      btn.classList.remove("on"); rec = null;
+      if (!heard && !failed) showTip("No te he oído. " + KEYBOARD_TIP);
+      else if (heard) { hint.textContent = "Revisa el texto y pulsa el botón de añadir."; hint.hidden = false; }
+    };
+    btn.classList.add("on");
+    try { rec.start(); } catch(e){ btn.classList.remove("on"); rec = null; showTip(KEYBOARD_TIP); }
   });
 }
 setupMic("mealMic", "mealText");
