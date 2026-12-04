@@ -99,10 +99,16 @@ $("dayLabel").addEventListener("click", () => { curDay = hoyIso(); renderScreen(
 
 function commit(){
   const r = rec();
-  if ((!r.target || !Object.keys(r.target).length) && data.plan?.kcal) r.target = { ...data.plan };
+  if (!r.target?.kcal && currentPlan().kcal) r.target = { ...currentPlan() };
   save();
 }
-const targetFor = r => (r && r.target && Object.keys(r.target).length) ? r.target : data.plan;
+// Objetivo del día: el guardado en ese día; si no, el plan de Ajustes; si tampoco, el del último día que lo tenga.
+function lastTarget(){
+  const k = Object.keys(data.days).filter(d => data.days[d].target?.kcal).sort().pop();
+  return k ? data.days[k].target : {};
+}
+const currentPlan = () => data.plan?.kcal ? data.plan : lastTarget();
+const targetFor = r => (r && r.target && r.target.kcal) ? r.target : currentPlan();
 
 // ---------- VOZ ----------
 // En iPhone, dentro de la app instalada en la pantalla de inicio, Apple no deja usar el reconocimiento
@@ -205,6 +211,8 @@ function renderMeals(){
     + (r.offPlan && !meals.some(m => m.off) ? `<li class="meal off"><div><span class="meal-k">Nota</span><span class="meal-v">${esc(r.offPlan)}</span></div></li>` : "");
   if (!meals.length && !r.offPlan) ul.innerHTML = `<li class="empty-meals">Aún no has apuntado nada hoy.</li>`;
   $("mealCount").textContent = meals.length ? meals.length + (meals.length === 1 ? " comida" : " comidas") : "";
+  const pend = meals.filter(m => m.kcal == null && !m.legacy).length;
+  if (pend > 1) ul.insertAdjacentHTML("afterbegin", `<li class="pend-all">${pend} comidas sin macros · <button class="link" type="button" data-calc="all">Calcular todas</button></li>`);
 }
 function renderComida(){
   const r = peek();
@@ -213,10 +221,18 @@ function renderComida(){
   $("dayClosed").checked = !r.open;
 }
 
-function addMacros(r, m, sign){
-  r.totals ||= {};
-  MACROS.forEach(({k}) => { if (m[k] != null) r.totals[k] = Math.max(0, Math.round((+r.totals[k] || 0) + sign*m[k])); });
+// El total del día = "base" + suma de las comidas con macros calculados.
+// La base guarda lo que no sale de esas comidas: los totales importados del registro antiguo
+// y lo que ajustes a mano. Así el total se recalcula siempre y nunca se descuadra.
+const mealSum = (r, k) => (r.meals || []).reduce((a, m) => a + (m.kcal != null ? (+m[k] || 0) : 0), 0);
+function recalc(r){
+  r.base ||= {}; r.totals = {};
+  MACROS.forEach(({k}) => {
+    const has = r.base[k] != null || (r.meals || []).some(m => m.kcal != null);
+    if (has) r.totals[k] = Math.max(0, Math.round((+r.base[k] || 0) + mealSum(r, k)));
+  });
 }
+const addMacros = r => recalc(r);
 async function calcular(meal){
   const res = await api("/api/analizar", { texto: meal.v, tipo: meal.k });
   Object.assign(meal, { kcal: res.kcal, p: res.p, hc: res.hc, g: res.g, items: res.items });
@@ -236,7 +252,7 @@ $("mealAdd").addEventListener("click", async () => {
   } catch(e){ msg = "Guardado sin macros. " + e.message; err = true; }
   const r = (data.days[day] ||= { kind:"train", meals:[], well:{}, totals:{}, open: day >= hoyIso() });
   (r.meals ||= []).push(meal);
-  if (meal.kcal != null) addMacros(r, meal, 1);
+  recalc(r);
   if (meal.off) r.offPlan = [r.offPlan, v].filter(Boolean).join(" · ");
   curDay = day; commit();
   $("mealText").value = ""; $("mealOff").checked = false;
@@ -251,20 +267,23 @@ $("meals").addEventListener("click", async e => {
     const i = +del.dataset.del, m = r.meals[i];
     if (!del.dataset.confirm){ del.dataset.confirm = "1"; del.textContent = "¿Quitar?"; del.style.fontSize = ".8rem"; setTimeout(() => renderMeals(), 2500); return; }
     r.meals.splice(i, 1);
-    if (m.kcal != null) addMacros(r, m, -1);
+    recalc(r);
     if (m.off && r.offPlan) r.offPlan = r.offPlan.split(" · ").filter(x => x !== m.v).join(" · ") || undefined;
     commit(); renderComida();
   }
   if (calc){
-    const m = r.meals[+calc.dataset.calc]; calc.textContent = "Calculando…"; calc.disabled = true;
-    try { await calcular(m); addMacros(r, m, 1); commit(); renderComida(); }
-    catch(err){ toast("toastMeal", err.message, true); renderMeals(); }
+    const idx = calc.dataset.calc === "all" ? r.meals.map((m, i) => i).filter(i => r.meals[i].kcal == null && !r.meals[i].legacy) : [+calc.dataset.calc];
+    calc.textContent = "Calculando…"; calc.disabled = true;
+    let fallo = null;
+    for (const i of idx){ try { await calcular(r.meals[i]); } catch(err){ fallo = err; break; } }
+    recalc(r); commit(); renderComida();
+    if (fallo) toast("toastMeal", fallo.message, true);
   }
 });
-MACROS.forEach(({k}) => $("t-"+k).addEventListener("input", e => {
-  const r = rec(); r.totals ||= {}; const v = e.target.value;
-  if (v === "") delete r.totals[k]; else r.totals[k] = +v;
-  commit(); renderRings();
+MACROS.forEach(({k}) => $("t-"+k).addEventListener("change", e => {
+  const r = rec(); r.base ||= {}; const v = e.target.value;
+  if (v === "") delete r.base[k]; else r.base[k] = +v - mealSum(r, k);   // el total pasa a ser exactamente lo que escribes
+  recalc(r); commit(); renderComida();
 }));
 $("dayClosed").addEventListener("change", e => { rec().open = !e.target.checked; commit(); });
 
@@ -561,7 +580,18 @@ $("wipeBtn").addEventListener("click", () => {
 // Las comidas importadas del registro antiguo no tienen macros por comida (solo totales del día):
 // se marcan como "legacy" para no ofrecer recalcularlas y no descuadrar los totales.
 function migrate(){
-  for (const r of Object.values(data.days)) for (const m of (r.meals || [])) if (m.kcal == null && !m.id) { m.legacy = true; m.id = uid(); }
+  for (const r of Object.values(data.days)){
+    for (const m of (r.meals || [])) if (m.kcal == null && !m.id) { m.legacy = true; m.id = uid(); }
+    if (r.base) continue;
+    // Días anteriores al total recalculado: si traen comidas del registro antiguo (o solo totales),
+    // esos totales pasan a la base; si todo son comidas nuevas, el total sale solo de ellas.
+    const meals = r.meals || [];
+    const keepBase = meals.some(m => m.legacy) || !meals.some(m => m.kcal != null);
+    r.base = {};
+    if (keepBase) MACROS.forEach(({k}) => { if (r.totals?.[k] != null && r.totals[k] !== "") r.base[k] = Math.max(0, +r.totals[k] - mealSum(r, k)); });
+    recalc(r);
+  }
+  if (!data.plan?.kcal && lastTarget().kcal) data.plan = { ...lastTarget() };   // recupera el plan si faltara en Ajustes
 }
 
 // ---------- ARRANQUE ----------

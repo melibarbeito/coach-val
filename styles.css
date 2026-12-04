@@ -223,3 +223,4 @@ dialog::backdrop{background:rgba(0,0,0,.65)}
 .sheet{background:var(--card);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow:auto}
 @media (prefers-reduced-motion:no-preference){dialog[open] .sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(30px);opacity:.5}to{transform:none;opacity:1}}}
 @media (max-width:360px){.ring-num{font-size:.7rem}.tabbar button{font-size:.62rem}}
+.pend-all{list-style:none;font-size:.85rem;color:var(--off-ink);padding-bottom:8px}.pend-all .link{color:var(--accent);font-weight:600}
