@@ -193,6 +193,7 @@ function renderRings(){
       <div class="ring-num"><b style="color:${m.color}">${val}</b><span>/${tgt || "?"}${m.unit}</span></div>
     </div>`;
   }).join("");
+  $("noPlan").hidden = !!g.kcal;
   $("rings").setAttribute("aria-label", MACROS.map(m => `${m.name}: ${Math.round(+t[m.k]||0)} de ${g[m.k]||"?"}`).join(", "));
 }
 
@@ -547,6 +548,7 @@ $("openSettings").addEventListener("click", () => {
 MACROS.forEach(({k}) => $("plan-"+k).addEventListener("input", e => {
   const v = e.target.value; if (v === "") delete data.plan[k]; else data.plan[k] = +v; save();
 }));
+$("noPlanBtn").addEventListener("click", () => { $("openSettings").click(); setTimeout(() => $("plan-kcal").focus(), 100); });
 $("pinInput").addEventListener("input", e => setPin(e.target.value.trim()));
 dlg.addEventListener("close", renderScreen);
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
