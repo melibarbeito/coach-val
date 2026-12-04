@@ -81,13 +81,13 @@ quick.addEventListener("click", e => {
   curDay = hoyIso();
   go(b.dataset.go);
   if (b.dataset.go === "comida") setTimeout(() => { $("addCard").scrollIntoView({ block:"start" }); $("mealText").focus(); }, 50);
-  if (b.dataset.go === "entreno") setTimeout(() => $("hTraining").focus(), 50);
+  if (b.dataset.go === "entreno") setTimeout(() => $("tType").focus(), 50);
 });
 
 // Día seleccionado (compartido por Alimentación, Bienestar y Entreno)
 let curDay = hoyIso();
-const rec = () => (data.days[curDay] ||= { kind:"train", meals:[], well:{}, totals:{}, open: curDay >= hoyIso() });
-const peek = () => data.days[curDay] || { kind:"train", meals:[], well:{}, totals:{}, open: curDay >= hoyIso() };
+const rec = () => (data.days[curDay] ||= { meals:[], well:{}, totals:{}, open: curDay >= hoyIso() });
+const peek = () => data.days[curDay] || { meals:[], well:{}, totals:{}, open: curDay >= hoyIso() };
 function dayTitle(isoStr){
   const d = fromIso(isoStr);
   const rel = isoStr === hoyIso() ? "Hoy · " : isoStr === iso(addDays(new Date(), -1)) ? "Ayer · " : "";
@@ -251,7 +251,7 @@ $("mealAdd").addEventListener("click", async () => {
     const res = await calcular(meal);
     msg = `Añadido: ${res.kcal} kcal · P ${res.p} · C ${res.hc} · G ${res.g}` + (res.nota ? ` — ${res.nota}` : "");
   } catch(e){ msg = "Guardado sin macros. " + e.message; err = true; }
-  const r = (data.days[day] ||= { kind:"train", meals:[], well:{}, totals:{}, open: day >= hoyIso() });
+  const r = (data.days[day] ||= { meals:[], well:{}, totals:{}, open: day >= hoyIso() });
   (r.meals ||= []).push(meal);
   recalc(r);
   if (meal.off) r.offPlan = [r.offPlan, v].filter(Boolean).join(" · ");
@@ -356,7 +356,7 @@ function renderWeek(){
     const d = addDays(start, i), k = iso(d), r = data.days[k];
     const dots = [];
     if (r){
-      if (r.kind === "train" || r.kind === "comp"){ train++; dots.push("var(--accent)"); }
+      if (trained(r)){ train++; dots.push("var(--accent)"); }
       if (r.well?.presoterapia){ pres++; dots.push("var(--well)"); }
       if (statusKcal(r) === "ok") ok++;
       if (r.offPlan){ off++; dots.push("var(--off-ink)"); }
@@ -370,47 +370,85 @@ function renderWeek(){
 $("weekStrip").addEventListener("click", e => { const b = e.target.closest("[data-day]"); if (b){ curDay = b.dataset.day; renderScreen(); } });
 
 // ---------- 5. ENTRENO ----------
-const kindSeg = segGroup("hKind", v => { rec().kind = v; commit(); });
-function renderEntreno(){
-  const r = peek();
-  kindSeg.set(r.kind || "train");
-  $("hTraining").value = r.training && r.training !== "Sin anotar" ? r.training : "";
-  $("hTrainingDetail").value = r.trainingDetail || "";
-  $("hCardio").value = r.cardio || "";
-  renderHistorial();
+// Tipo de entreno: se deduce del texto guardado (también del registro antiguo, p. ej. "Spinning 45 min").
+const TIPOS_ENT = ["Spinning","CrossFit","Fuerza"];
+function trainType(r){
+  if (!r) return "";
+  if (r.type) return r.type;
+  const t = (r.training || "").trim();
+  if (r.kind === "rest" || /^descanso$/i.test(t)) return "Descanso";
+  if (!t || /^sin anotar$/i.test(t)) return "";
+  return TIPOS_ENT.find(x => new RegExp(x, "i").test(t)) || "Otro";
 }
-const bindText = (id, setter) => $(id).addEventListener("input", e => { setter(rec(), e.target.value.trim()); commit(); });
-bindText("hTraining", (r,v) => r.training = v);
-bindText("hTrainingDetail", (r,v) => r.trainingDetail = v);
-bindText("hCardio", (r,v) => r.cardio = v);
+// Cuenta como entreno: cualquier tipo salvo Descanso o sin elegir.
+const trained = r => { const t = trainType(r); return !!t && t !== "Descanso"; };
+// Texto de notas: lo que no es el tipo (resto del título antiguo + detalle).
+function trainNotes(r){
+  if (!r) return "";
+  if (r.type) return r.trainingDetail || "";
+  const t = (r.training || "").trim(), type = trainType(r);
+  let rest = t;
+  if (type === "Descanso" || /^sin anotar$/i.test(t)) rest = "";
+  else if (type !== "Otro") rest = t.replace(new RegExp(type, "i"), "").trim();
+  return [rest, r.trainingDetail].filter(Boolean).join(" · ");
+}
+const TYPE_COLOR = { Spinning:"var(--c-hc)", CrossFit:"var(--accent)", Fuerza:"var(--accent2)", Otro:"var(--well)", Descanso:"var(--muted)" };
 
-const rxSeg = segGroup("eRx"), feelSeg = segGroup("eFeel");
-function vacio(t, s){ return `<div class="empty"><strong>${t}</strong><span>${s}</span></div>`; }
-function renderHistorial(){
-  const box = $("listaEntrenos");
-  const lista = [...data.entrenos].sort((a,b) => b.fecha.localeCompare(a.fecha) || (b.creado||0) - (a.creado||0));
-  if (!lista.length){ box.innerHTML = vacio("Aún no hay WODs", "Registra el de hoy arriba y aparecerá aquí."); return; }
-  box.innerHTML = lista.map(e => {
-    const [,m,d] = e.fecha.split("-"); const s = +e.sensacion || 3;
-    return `<article class="entry">
-      <div class="date"><b>${+d}</b><small>${MESES[m-1]}</small></div>
-      <div style="min-width:0">
-        <p class="etitle">${esc(e.titulo)}</p>
-        <div class="tags"><span class="tg">${esc(e.tipo)}</span><span class="tg ${e.rx==="RX"?"rx":""}">${esc(e.rx)}</span></div>
-        ${e.descripcion ? `<pre class="wod">${esc(e.descripcion)}</pre>` : ""}
-        <div class="result">${esc(e.resultado || "—")} <span class="feel">${"●".repeat(s)}${"○".repeat(5-s)}</span></div>
-        <button class="link" type="button" data-borrar="entrenos" data-id="${esc(e.id)}">Borrar</button>
-      </div></article>`;
+function renderEntreno(){
+  const r = data.days[curDay];
+  $("tType").value = trainType(r);
+  $("tNotes").value = trainNotes(r);
+  renderGoal(); renderHistorial();
+}
+function saveTraining(){
+  const r = rec(), type = $("tType").value, notes = $("tNotes").value.trim();
+  r.type = type || undefined;
+  r.training = type === "Otro" ? (notes.split(" · ")[0] || "Otro") : (type || undefined);
+  r.trainingDetail = notes || undefined;
+  r.kind = type === "Descanso" ? "rest" : type ? (r.kind === "comp" ? "comp" : "train") : undefined;
+  commit(); renderGoal(); renderHistorial();
+  $("tSaved").textContent = "Guardado ✓"; clearTimeout(saveTraining._t); saveTraining._t = setTimeout(() => $("tSaved").textContent = "", 1500);
+}
+$("tType").addEventListener("change", saveTraining);
+$("tNotes").addEventListener("input", saveTraining);
+
+function renderGoal(){
+  const start = mondayOf(fromIso(curDay)), end = addDays(start, 6);
+  const days = Array.from({ length:7 }, (_, i) => { const d = addDays(start, i), k = iso(d); return { d, k, r: data.days[k] }; });
+  const n = days.filter(x => trained(x.r)).length;
+  $("goalNum").textContent = n;
+  const left = 5 - n, remainingDays = days.filter(x => x.k > hoyIso()).length + (days.some(x => x.k === hoyIso() && !trained(x.r)) ? 1 : 0);
+  $("goalHint").textContent = `${start.getDate()} ${MESES[start.getMonth()]} – ${end.getDate()} ${MESES[end.getMonth()]} · ` +
+    (n >= 5 ? "¡Objetivo cumplido! 🎉" : end < fromIso(hoyIso()) ? `Te faltaron ${left}` : `Te ${left === 1 ? "falta 1" : "faltan " + left}` + (remainingDays && end >= fromIso(hoyIso()) ? ` · quedan ${remainingDays} días` : ""));
+  $("goalBar").innerHTML = Array.from({ length:5 }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("") + (n > 5 ? `<span class="extra">+${n-5}</span>` : "");
+  $("goalWeek").innerHTML = days.map(({ d, k, r }, i) => {
+    const t = trainType(r);
+    return `<button type="button" class="gw${k===curDay?" sel":""}${k===hoyIso()?" today":""}" data-day="${k}" aria-label="${DIAS[i]} ${d.getDate()}: ${t || "sin registro"}">
+      <small>${DIAS[i].slice(0,1)}</small><i style="${trained(r) ? `background:${TYPE_COLOR[t]};border-color:${TYPE_COLOR[t]}` : t === "Descanso" ? "border-style:solid" : ""}"></i></button>`;
   }).join("");
 }
-$("formEntreno").addEventListener("submit", e => {
-  e.preventDefault();
-  data.entrenos.push({ id: uid(), fecha: curDay, tipo: $("eTipo").value, titulo: $("eTitulo").value.trim(),
-    descripcion: $("eDesc").value.trim(), resultado: $("eResultado").value.trim(), rx: rxSeg.get(), sensacion: +feelSeg.get(), creado: Date.now() });
-  const r = rec(); if (!r.training){ r.training = $("eTitulo").value.trim(); r.kind = "train"; }
-  commit(); e.target.reset(); rxSeg.set("RX"); feelSeg.set("3");
-  renderEntreno(); toast("toastEntreno", "WOD guardado ✓");
-});
+$("goalWeek").addEventListener("click", e => { const b = e.target.closest("[data-day]"); if (b){ curDay = b.dataset.day; renderScreen(); } });
+
+function vacio(t, s){ return `<div class="empty"><strong>${t}</strong><span>${s}</span></div>`; }
+let histLimit = 15;
+function renderHistorial(){
+  const box = $("listaEntrenos");
+  const lista = Object.keys(data.days).filter(k => trained(data.days[k])).sort().reverse();
+  if (!lista.length){ box.innerHTML = vacio("Aún no hay entrenos", "Elige el tipo de entreno de hoy arriba y aparecerá aquí."); $("histMore").hidden = true; return; }
+  box.innerHTML = lista.slice(0, histLimit).map(k => {
+    const r = data.days[k], t = trainType(r), [,m,d] = k.split("-"), notes = trainNotes(r);
+    const dow = DIAS[(fromIso(k).getDay()+6)%7].slice(0,3);
+    return `<button type="button" class="entry${k===curDay?" sel":""}" data-day="${k}">
+      <div class="date"><b>${+d}</b><small>${MESES[m-1]}</small></div>
+      <div style="min-width:0">
+        <div class="tags"><span class="tg" style="color:${TYPE_COLOR[t]};border-color:${TYPE_COLOR[t]}">${t}</span>${r.kind === "comp" ? `<span class="tg rx">Competición</span>` : ""}<span class="hint">${dow}</span></div>
+        ${notes ? `<p class="enotes">${esc(notes)}</p>` : ""}
+      </div></button>`;
+  }).join("");
+  $("histMore").hidden = lista.length <= histLimit;
+}
+$("histMore").addEventListener("click", () => { histLimit += 15; renderHistorial(); });
+$("listaEntrenos").addEventListener("click", e => { const b = e.target.closest("[data-day]"); if (b){ curDay = b.dataset.day; renderScreen(); window.scrollTo({ top: 0, behavior: "smooth" }); } });
 
 // ---------- 6. MARCAS ----------
 const st = { sel: null, modo: "pct", reps: 4 };

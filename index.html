@@ -131,41 +131,32 @@
 
   <!-- ================= ENTRENO ================= -->
   <section class="screen" id="s-entreno" hidden>
+    <div class="card goal">
+      <div class="goal-top">
+        <div class="goal-num"><b id="goalNum">0</b><span>/5</span></div>
+        <div><div class="goal-t">entrenos esta semana</div><div class="hint" id="goalHint"></div></div>
+      </div>
+      <div class="goal-bar" id="goalBar" aria-hidden="true"></div>
+      <div class="goal-week" id="goalWeek"></div>
+    </div>
+
     <div class="card">
       <h2 class="c-train">Entreno del día</h2>
-      <div class="seg" id="hKind">
-        <button type="button" data-v="train" aria-pressed="true">Entreno</button>
-        <button type="button" data-v="rest" aria-pressed="false">Descanso</button>
-        <button type="button" data-v="comp" aria-pressed="false">Competición</button>
-      </div>
-      <label>Qué hiciste<input id="hTraining" placeholder="CrossFit, Fuerza, Spinning…"></label>
-      <label>Detalle<input id="hTrainingDetail" placeholder="Back squat 5x5 + metcon 12'"></label>
-      <label>Cardio 15'<input id="hCardio" placeholder="Remo, bici, cinta…"></label>
+      <label>Tipo
+        <select id="tType">
+          <option value="">— Elige —</option>
+          <option>Spinning</option><option>CrossFit</option><option>Fuerza</option><option>Otro</option>
+          <option>Descanso</option>
+        </select>
+      </label>
+      <label>Notas<textarea id="tNotes" rows="2" placeholder="Duración, qué hiciste, cómo te sentiste…"></textarea></label>
+      <p class="saved" id="tSaved" aria-live="polite"></p>
     </div>
-    <div class="card">
-      <h2>Registrar WOD</h2>
-      <form id="formEntreno" class="form2">
-        <label>Tipo<select id="eTipo"><option>WOD</option><option>Fuerza</option><option>Spinning</option></select></label>
-        <label>Resultado<input id="eResultado" placeholder="6:42 · 60 kg"></label>
-        <label class="full">Nombre del WOD<input id="eTitulo" placeholder="Fran, EMOM 12', Back squat 5x5" required></label>
-        <label class="full">Descripción<textarea id="eDesc" placeholder="21-15-9&#10;Thrusters 35 kg&#10;Pull-ups"></textarea></label>
-        <div class="field"><span class="lbl">Escala</span>
-          <div class="seg" id="eRx"><button type="button" aria-pressed="true" data-v="RX">RX</button><button type="button" aria-pressed="false" data-v="Scaled">Scaled</button></div>
-        </div>
-        <div class="field"><span class="lbl">Sensación</span>
-          <div class="seg" id="eFeel">
-            <button type="button" aria-pressed="false" data-v="1">1</button><button type="button" aria-pressed="false" data-v="2">2</button>
-            <button type="button" aria-pressed="true" data-v="3">3</button><button type="button" aria-pressed="false" data-v="4">4</button>
-            <button type="button" aria-pressed="false" data-v="5">5</button>
-          </div>
-        </div>
-        <button class="btn full" type="submit">Guardar WOD</button>
-        <p class="toast full" id="toastEntreno" aria-live="polite"></p>
-      </form>
-    </div>
+
     <div class="card">
       <h2>Historial</h2>
       <div class="list" id="listaEntrenos"></div>
+      <button class="link" type="button" id="histMore" hidden>Ver más</button>
     </div>
   </section>
 
